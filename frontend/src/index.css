@@ -1,0 +1,13 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: Georgia, "Times New Roman", serif;
+  --color-ivory: #fdf6ee;
+  --color-rose-deep: #7c2d3b;
+  --color-gold: #b8914a;
+  --color-ink: #2b2226;
+}
+
+body {
+  @apply bg-ivory text-ink antialiased;
+}

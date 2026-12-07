@@ -1,0 +1,50 @@
+# Wedora backend configuration.
+# Secrets and environment-specific values come from environment variables (see ../.env.example).
+# For local runs, values in ../.env are loaded automatically if the file exists
+# (the backend is started from the backend/ directory).
+spring:
+  application:
+    name: wedora-backend
+  config:
+    import: optional:file:../.env[.properties]
+  datasource:
+    # Required, deliberately without defaults: startup fails with
+    # "Could not resolve placeholder '<NAME>'" when one is missing.
+    url: ${DATABASE_URL}
+    username: ${POSTGRES_USER}
+    password: ${POSTGRES_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate   # Never create/alter schema from Hibernate; Flyway owns the schema.
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC   # Timestamps are exchanged with the database in UTC (see database-design.md).
+  flyway:
+    # Uses the spring.datasource connection. Migrations run automatically at startup, before JPA.
+    enabled: true
+    locations: classpath:db/migration
+    validate-on-migrate: true   # Fail startup if an applied migration was modified or is missing.
+    out-of-order: false
+    baseline-on-migrate: false
+    clean-disabled: true        # flyway clean can never run against this database.
+
+server:
+  port: ${SERVER_PORT:8080}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+      cors:
+        allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
+        allowed-methods: GET
+  endpoint:
+    health:
+      show-details: never
+
+wedora:
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}

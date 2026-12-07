@@ -1,0 +1,27 @@
+# PostgreSQL for Wedora.
+# Run from the repository root:
+#   docker compose --env-file .env -f deployment/docker-compose.yml up -d
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: wedora-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      # Bound to localhost only, for local development. Remove this mapping in
+      # production-oriented setups so the database is reachable only on the Docker network.
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - wedora_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  wedora_postgres_data:
