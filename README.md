@@ -2,7 +2,7 @@
 
 Wedora is a multi-tenant digital wedding invitation SaaS platform, initially targeting the Sri Lankan market. Couples will customise predefined invitation templates, share a public invitation page and manage guests and RSVPs.
 
-> **Status: foundation (WED-001), database migration infrastructure (WED-002), and API/configuration standards (WED-003).** There is no authentication, no business functionality and **no business tables yet**. Customer accounts are never self-registered; they will be provisioned by Wedora administrators in later tickets.
+> **Status: foundation (WED-001), database migration infrastructure (WED-002), API/configuration standards (WED-003), and admin-managed customer account creation (WED-004).** There is no authentication, no business functionality and only the `tenants` and `users` tables so far. Customer accounts are never self-registered; they will be provisioned by Wedora administrators in later tickets.
 
 ## Technology stack
 
@@ -93,11 +93,11 @@ cd backend && mvn verify
 cd frontend && npm run build
 ```
 
-Backend tests: `WedoraApplicationTests`, `DatabaseConfigurationTests`, and the API/configuration tests (`ApiStandardsWebMvcTests`, `ActuatorAndOpenApiTests`, `ProductionProfileTests`, `ProfileDefaultsTests`, `ApiResponseTests`, `CorsPropertiesTests`) need no database. `DatabaseMigrationTests` starts a real PostgreSQL 16 with Testcontainers and **requires a running Docker daemon**; it is reported as skipped when Docker is not available.
+Backend tests: `WedoraApplicationTests`, `DatabaseConfigurationTests`, and the API/configuration tests (`ApiStandardsWebMvcTests`, `ActuatorAndOpenApiTests`, `ProductionProfileTests`, `ProfileDefaultsTests`, `ApiResponseTests`, `CorsPropertiesTests`) need no database. `DatabaseMigrationTests` and `CustomerAccountIntegrationTests` start a real PostgreSQL 16 with Testcontainers and **require a running Docker daemon**; they are reported as skipped when Docker is not available. Customer-account unit and controller tests (`CustomerAccountServiceTests`, `TemporaryPasswordGeneratorTests`, `CreateCustomerRequestValidationTests`, `AdminCustomerControllerTests`, `AdminCustomerDefaultDenyTests`) need no database.
 
 ## Database
 
-PostgreSQL 16 is the system of record, shared by all tenants (shared schema, `tenant_id` discriminator). **No business tables exist yet**; the planned model, conventions and multi-tenant strategy are in [`docs/architecture/database-design.md`](docs/architecture/database-design.md).
+PostgreSQL 16 is the system of record, shared by all tenants (shared schema, `tenant_id` discriminator). **Implemented tables: `tenants` and `users`** (migration `V1__create_tenants_and_users.sql`); the rest of the planned model, conventions and multi-tenant strategy are in [`docs/architecture/database-design.md`](docs/architecture/database-design.md).
 
 ### Migrations (Flyway)
 
@@ -118,7 +118,7 @@ PostgreSQL 16 is the system of record, shared by all tenants (shared schema, `te
 docker exec wedora-postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT installed_rank, version, description, success FROM flyway_schema_history ORDER BY installed_rank;"'
 ```
 
-The backend log also lists Flyway's actions at startup. If `flyway_schema_history` does not exist, no migration has been applied yet (currently expected, as none exist).
+The backend log also lists Flyway's actions at startup. If `flyway_schema_history` does not exist, no migration has been applied yet (the backend has not started against this database).
 
 ### Back up and reset the local development database
 
@@ -155,6 +155,12 @@ Shared settings are in `application.yml`; profile-specific ones in `application-
 - **OpenAPI (dev only):** start the backend, then open <http://localhost:8080/swagger-ui/index.html> (UI) or <http://localhost:8080/v3/api-docs> (JSON). Both are disabled in `prod`.
 - No business endpoints exist yet, so the documentation currently lists the health endpoints and shared error schemas only.
 
+## Customer account creation (WED-004)
+
+Customers cannot self-register. An administrator creates the account with `POST /api/v1/admin/customers` (`fullName`, `email`, `phoneNumber`); the backend creates a tenant and its customer user, generates a secure temporary password, stores only its BCrypt hash and returns the password **once** in the `201` response. The customer must change it on first login (not implemented yet).
+
+**The endpoint cannot be called yet:** administrator authentication does not exist, so everything under `/api/v1/admin/**` is denied by default (`401`) until WED-005/WED-007 provide it. This is intentional; there is no bypass. Details, field rules, errors and the integration plan: [`docs/architecture/customer-account-provisioning.md`](docs/architecture/customer-account-provisioning.md). The schema is documented in [`database-design.md`](docs/architecture/database-design.md) section 8.
+
 ## Health endpoints
 
 | Endpoint | Purpose |
@@ -178,5 +184,6 @@ Allowed origins come from one property (`wedora.cors.allowed-origins`) used by b
 - **Backend fails at startup with a Flyway validation error** – an applied migration was edited or is missing. Restore the original file and add a new migration instead (see *Database migrations*).
 - **Frontend shows "Backend unreachable"** – backend not running, or the frontend runs on a port other than 5173/5174 (dev) / is missing from `CORS_ALLOWED_ORIGINS` (prod); also check `VITE_API_BASE_URL`.
 - **Backend refuses to start in `prod` with a CORS error** – set `CORS_ALLOWED_ORIGINS` to explicit origins (no `*`).
+- **`POST /api/v1/admin/customers` returns 401** – expected until administrator authentication is implemented (WED-005); see Customer account creation.
 - **Swagger UI returns 404** – it is only enabled in `dev`; check that `SPRING_PROFILES_ACTIVE` is not set to `prod`.
 - **Wrong Java version** – run `java -version`; Java 21 is required.

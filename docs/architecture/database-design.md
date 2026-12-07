@@ -1,6 +1,6 @@
 # Wedora – Database Design
 
-> **Implementation status (WED-002):** the database contains **no business tables yet**. This ticket delivers the migration infrastructure (Flyway), the conventions below, and this design. Every entity in this document is **planned**; none exists in the database. Each will be created by a versioned migration in the ticket that needs it, and the design may be refined at that point.
+> **Implementation status (WED-004):** the database contains two implemented tables, `tenants` and `users` (migration `V1__create_tenants_and_users.sql`). **All other entities in this document are planned and do not exist yet.** Each is created by a versioned migration in the ticket that needs it, and the design may be refined at that point.
 
 ## 1. Architecture overview
 
@@ -14,7 +14,8 @@
 | Object | Status |
 |---|---|
 | Flyway integration, `flyway_schema_history` (created by Flyway itself when migrations first run) | Implemented infrastructure |
-| `tenants`, `users`, `weddings`, `wedding_events`, `invitation_templates`, `invitations`, `media_assets`, `guests`, `rsvps`, `plans`, `subscriptions`, `payments`, `audit_logs` | **Planned – not implemented** |
+| `tenants`, `users` | **Implemented (V1, WED-004)** – see section 8 |
+| `weddings`, `wedding_events`, `invitation_templates`, `invitations`, `media_assets`, `guests`, `rsvps`, `plans`, `subscriptions`, `payments`, `audit_logs` | **Planned – not implemented** |
 
 ## 2. Planned entity-relationship model
 
@@ -73,7 +74,7 @@ erDiagram
 Admin creates account → temporary credentials → first login → forced password change. The planned `users` columns:
 
 - `password_hash` (never plaintext; algorithm decided in the authentication ticket)
-- `must_change_password boolean NOT NULL DEFAULT false` – set true when an admin provisions the account, cleared on password change
+- `must_change_password boolean NOT NULL DEFAULT true` – true for every new account (fail-safe default), cleared on password change
 - `temporary_password_issued_at timestamptz`, `password_changed_at timestamptz`, `last_login_at timestamptz`
 - `created_by` (FK to the creating admin user), plus `status`/`is_active`
 
@@ -147,3 +148,41 @@ Every FK column gets an index (PostgreSQL does not create them automatically), l
 - Take a backup before applying migrations to production data. Because migrations are forward-only, recovery from a bad migration is restore-then-fix, or a corrective forward migration.
 - Photographs live in object/file storage and need their own backup/versioning; the database only holds their metadata.
 - Document recovery objectives (RPO/RTO) before launch.
+
+## 8. Implemented schema (V1, WED-004)
+
+Created by `V1__create_tenants_and_users.sql`; mapped by the entities `Tenant` and `UserAccount` in `com.wedora.modules.customer`. See [customer-account-provisioning.md](customer-account-provisioning.md) for the workflow.
+
+**`tenants`** – a customer account / tenant boundary.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | `uuid` PK (`pk_tenants`) | `gen_random_uuid()` default; the application generates it |
+| `status` | `text` NOT NULL, default `ACTIVE` | `ck_tenants__status`: `ACTIVE`, `SUSPENDED` |
+| `created_at`, `updated_at` | `timestamptz` NOT NULL, default `now()` | |
+| `created_by` | `uuid` NULL | FK `fk_tenants__users_created_by` → `users(id)`; the creating administrator |
+
+**`users`** – people who can log in.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | `uuid` PK (`pk_users`) | |
+| `tenant_id` | `uuid` NULL | FK `fk_users__tenants` → `tenants(id)`; NULL for administrators |
+| `role` | `text` NOT NULL | `ck_users__role`: `ADMIN`, `CUSTOMER` |
+| `full_name` | `text` NOT NULL | |
+| `email` | `text` NOT NULL | `uq_users__email` UNIQUE; `ck_users__email_normalized` requires trimmed lower-case |
+| `phone_number` | `text` NULL | `ck_users__phone_e164`: `^\+[1-9][0-9]{7,14}$` when present |
+| `password_hash` | `text` NOT NULL | `{bcrypt}...`; never plain text |
+| `must_change_password` | `boolean` NOT NULL, default `true` | |
+| `temporary_password_issued_at` | `timestamptz` NULL | for future temporary-password expiry |
+| `is_active` | `boolean` NOT NULL, default `true` | |
+| `created_at`, `updated_at` | `timestamptz` NOT NULL, default `now()` | |
+| `created_by` | `uuid` NULL | FK `fk_users__users_created_by` → `users(id)` |
+
+Cross-column rule `ck_users__role_tenant`: `ADMIN` ⇒ `tenant_id IS NULL`; `CUSTOMER` ⇒ `tenant_id IS NOT NULL`.
+
+**Relationship:** `tenants` 1 — N `users`. Provisioning creates one of each.
+
+**Indexes:** the primary keys and `uq_users__email`, plus `ix_users__tenant_id`, `ix_users__created_by`, `ix_tenants__created_by` (foreign-key columns).
+
+**Deliberate omissions (add by later migration when needed):** soft deletion (`deleted_at`, partial unique indexes), `updated_by`, `version`, `password_changed_at`, `last_login_at`, the composite `UNIQUE (tenant_id, id)` keys for tenant-owned child tables, and `audit_logs`. Tenant isolation is still **not enforced** by this schema; see section 4.

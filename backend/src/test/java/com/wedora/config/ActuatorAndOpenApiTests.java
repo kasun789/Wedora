@@ -1,5 +1,7 @@
 package com.wedora.config;
 
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import com.wedora.modules.customer.service.CustomerAccountService;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -17,6 +19,10 @@ import org.springframework.test.web.servlet.MockMvc;
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class ActuatorAndOpenApiTests {
+
+    /** No database in this test profile, so the repository-backed service is replaced by a mock. */
+    @MockitoBean
+    private CustomerAccountService customerAccountService;
 
     @Autowired
     private MockMvc mockMvc;

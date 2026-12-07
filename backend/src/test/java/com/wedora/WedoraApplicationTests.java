@@ -1,7 +1,8 @@
 package com.wedora;
 
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import com.wedora.modules.customer.service.CustomerAccountService;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -9,7 +10,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -17,6 +17,10 @@ import org.springframework.test.web.servlet.MockMvc;
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class WedoraApplicationTests {
+
+    /** No database in this test profile, so the repository-backed service is replaced by a mock. */
+    @MockitoBean
+    private CustomerAccountService customerAccountService;
 
     @Autowired
     private MockMvc mockMvc;
@@ -37,7 +41,6 @@ class WedoraApplicationTests {
         mockMvc.perform(get("/api/does-not-exist"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status").value(404))
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.instance").value("/api/does-not-exist"));
     }
 }

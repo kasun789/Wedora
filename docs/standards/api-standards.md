@@ -11,6 +11,7 @@ Applies to every REST endpoint of the backend. Status: the building blocks below
 - JSON properties use `camelCase`.
 - Actions that are not CRUD are modelled as sub-resources or state changes (`POST /invitations/{id}/publication`), not as `/publishInvitation`.
 - Health and operational endpoints live outside the versioned API: `/actuator/...`.
+- Administrator-only endpoints live under `ApiPaths.ADMIN` (`/api/v1/admin/...`), which is guarded by the admin access boundary; never put admin operations elsewhere.
 
 ## 2. API versioning
 
@@ -31,13 +32,13 @@ URI-based: `/api/v1`. Adding fields or endpoints is **not** breaking and stays i
 | Code | When |
 |---|---|
 | `200 OK` | Successful `GET`, `PUT`, `PATCH`, or action with a body. |
-| `201 Created` | Successful `POST` that creates a resource; include a `Location` header. |
+| `201 Created` | Successful `POST` that creates a resource; include a `Location` header **when the created resource can be fetched at a URL** (omitted while no `GET` for it exists, e.g. `POST /admin/customers` in WED-004). |
 | `204 No Content` | Successful `DELETE` or update with nothing to return (no body, no envelope). |
 | `400 Bad Request` | Malformed JSON, invalid/missing parameters, validation failures. |
-| `401 Unauthorized` / `403 Forbidden` | Not authenticated / not allowed (future authentication tickets). Accessing another tenant's resource returns `404`, not `403`, so existence is not revealed. |
+| `401 Unauthorized` / `403 Forbidden` | Not authenticated / not allowed. Implemented as `UnauthorizedException` / `ForbiddenException`; today every `/api/v1/admin/**` request gets `401` (deny by default, see `customer-account-provisioning.md`). Accessing another tenant's resource returns `404`, not `403`, so existence is not revealed. |
 | `404 Not Found` | Unknown URL or resource. |
 | `405 Method Not Allowed` | Method not supported on the URL (`Allow` header included). |
-| `409 Conflict` | State conflict, e.g. duplicate unique value, optimistic-lock failure. |
+| `409 Conflict` | State conflict, e.g. duplicate unique value, optimistic-lock failure. Implemented as `ConflictException`; the message must not echo user data (e-mail, phone). |
 | `415 Unsupported Media Type` | Request content type not supported. |
 | `422 Unprocessable Content` | Syntactically valid request that breaks a business rule. |
 | `500 Internal Server Error` | Unexpected failure. Generic body only. |
@@ -57,6 +58,7 @@ Responses with a body use the envelope `ApiResponse<T>`:
 - Controllers return `ApiResponse.of(dto)`; wrap in `ResponseEntity` only to set a status/headers (e.g. `201` + `Location`).
 - Collections return `ApiResponse.ofPage(page)`: `data` is an array and `meta.page` is added (see §7).
 - `204` responses have no body.
+- Responses that contain a credential (e.g. a temporary password) must send `Cache-Control: no-store` and `Pragma: no-cache`.
 - **Never return JPA entities.** Return DTOs (records) so the schema can evolve independently of the database.
 
 ## 6. Error response format
@@ -136,7 +138,7 @@ Use Jakarta Bean Validation on request DTOs (records) and annotate the controlle
 |---|---|
 | `/actuator/health` | Overall status (includes the database). Status only, no details. |
 | `/actuator/health/liveness` | Is the process alive? Never depends on the database. Used by orchestrators to decide on restarts. |
-| `/actuator/health/readiness` | Can it serve traffic? Production includes the database and returns `503` while it is unreachable. The database-free `test` profile includes only `readinessState`. Used by load balancers. |
+| `/actuator/health/readiness` | Can it serve traffic? Includes the database; returns `503` while the database is unreachable. Used by load balancers. |
 
 Only `health` is exposed by Actuator. Environment, beans, configuration properties, mappings and other endpoints are not exposed and return `404`.
 

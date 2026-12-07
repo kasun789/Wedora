@@ -1,5 +1,7 @@
 package com.wedora.config;
 
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import com.wedora.modules.customer.service.CustomerAccountService;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -23,6 +25,10 @@ import org.springframework.test.web.servlet.MockMvc;
 @ActiveProfiles({"test", "prod"})
 @TestPropertySource(properties = "CORS_ALLOWED_ORIGINS=https://app.wedora.example")
 class ProductionProfileTests {
+
+    /** No database in this test profile, so the repository-backed service is replaced by a mock. */
+    @MockitoBean
+    private CustomerAccountService customerAccountService;
 
     @Autowired
     private MockMvc mockMvc;

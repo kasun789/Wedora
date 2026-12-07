@@ -13,6 +13,9 @@ public final class ApiPaths {
     /** Current API version. */
     public static final String V1 = BASE + "/v1";
 
+    /** Administrator-only endpoints. Guarded by the admin access boundary (see AdminAccessInterceptor). */
+    public static final String ADMIN = V1 + "/admin";
+
     private ApiPaths() {
     }
 }

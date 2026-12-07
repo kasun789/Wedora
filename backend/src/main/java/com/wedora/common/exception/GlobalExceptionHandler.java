@@ -15,7 +15,6 @@ import org.springframework.context.MessageSourceResolvable;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
-import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -55,6 +54,21 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
         problem.setTitle("Resource Not Found");
         return handleExceptionInternal(ex, problem, new HttpHeaders(), HttpStatus.NOT_FOUND, request);
+    }
+
+    @ExceptionHandler(ConflictException.class)
+    public ResponseEntity<Object> handleConflict(ConflictException ex, WebRequest request) {
+        return clientProblem(HttpStatus.CONFLICT, "Conflict", ex, request);
+    }
+
+    @ExceptionHandler(UnauthorizedException.class)
+    public ResponseEntity<Object> handleUnauthorized(UnauthorizedException ex, WebRequest request) {
+        return clientProblem(HttpStatus.UNAUTHORIZED, "Unauthorized", ex, request);
+    }
+
+    @ExceptionHandler(ForbiddenException.class)
+    public ResponseEntity<Object> handleForbidden(ForbiddenException ex, WebRequest request) {
+        return clientProblem(HttpStatus.FORBIDDEN, "Forbidden", ex, request);
     }
 
     /** Constraint violations raised outside request binding, e.g. from {@code @Validated} service methods. */
@@ -124,26 +138,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @Override
     protected ResponseEntity<Object> handleExceptionInternal(
             Exception ex, Object body, HttpHeaders headers, HttpStatusCode statusCode, WebRequest request) {
-        if (body == null && statusCode.isError()) {
-            body = createProblemDetail(ex, statusCode, "The request could not be processed.", null, null, request);
-        }
         ResponseEntity<Object> response = super.handleExceptionInternal(ex, body, headers, statusCode, request);
         if (response != null && response.getBody() instanceof ProblemDetail problem) {
             finish(ex, problem, statusCode, request);
         }
         return response;
-    }
-
-    @Override
-    protected ResponseEntity<Object> createResponseEntity(
-            Object body, HttpHeaders headers, HttpStatusCode statusCode, WebRequest request) {
-        if (body instanceof ProblemDetail) {
-            HttpHeaders responseHeaders = new HttpHeaders();
-            responseHeaders.putAll(headers);
-            responseHeaders.setContentType(MediaType.APPLICATION_PROBLEM_JSON);
-            headers = responseHeaders;
-        }
-        return super.createResponseEntity(body, headers, statusCode, request);
     }
 
     private void finish(Exception ex, ProblemDetail problem, HttpStatusCode status, WebRequest request) {
@@ -158,6 +157,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             // Client errors are expected; keep them out of normal logs and never log request content.
             log.debug("Client error {} ({}) while handling {}", status.value(), ex.getClass().getSimpleName(), requestLine);
         }
+    }
+
+    private ResponseEntity<Object> clientProblem(HttpStatus status, String title, Exception ex, WebRequest request) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, ex.getMessage());
+        problem.setTitle(title);
+        return handleExceptionInternal(ex, problem, new HttpHeaders(), status, request);
     }
 
     private ResponseEntity<Object> validationFailed(Exception ex, List<ApiFieldError> errors, WebRequest request) {
