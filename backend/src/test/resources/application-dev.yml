@@ -1,0 +1,18 @@
+# Local development only. Never enabled in production.
+spring:
+  config:
+    import: optional:file:../.env[.properties]   # Convenience: reuse the repo-level .env when run from backend/
+
+wedora:
+  cors:
+    allowed-origins: http://localhost:5173,http://localhost:5174
+
+springdoc:
+  api-docs:
+    enabled: true     # http://localhost:8080/v3/api-docs
+  swagger-ui:
+    enabled: true     # http://localhost:8080/swagger-ui/index.html
+
+logging:
+  level:
+    com.wedora: DEBUG

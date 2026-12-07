@@ -33,4 +33,12 @@ class DatabaseConfigurationTests {
         assertThat(env.getProperty("spring.flyway.baseline-on-migrate", Boolean.class)).isFalse();
         assertThat(env.getProperty("spring.flyway.clean-disabled", Boolean.class)).isTrue();
     }
+
+    @Test
+    void databaseFreeTestProfileReadinessDoesNotRequireDatabaseContributor() {
+        assertThat(env.getProperty("management.endpoint.health.group.readiness.include"))
+                .isEqualTo("readinessState");
+        assertThat(env.getProperty("management.endpoint.health.group.liveness.include"))
+                .isEqualTo("livenessState");
+    }
 }

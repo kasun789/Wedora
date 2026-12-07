@@ -1,16 +1,24 @@
 package com.wedora;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.List;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -18,9 +26,12 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 /**
  * Integration tests against a real PostgreSQL 16 started by Testcontainers.
  * REQUIRES a running Docker daemon; the class is skipped (and reported as skipped) when Docker is unavailable.
- * Deliberately does not use the "test" profile, so the real datasource, Flyway and JPA auto-configuration run.
+ * Uses the "prod" profile, not the database-free "test" profile, so datasource, Flyway and JPA auto-configuration run.
  */
 @SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("prod")
+@TestPropertySource(properties = "CORS_ALLOWED_ORIGINS=https://app.wedora.example")
 @Testcontainers(disabledWithoutDocker = true)
 class DatabaseMigrationTests {
 
@@ -42,6 +53,12 @@ class DatabaseMigrationTests {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private Environment environment;
 
     @Test
     void connectsToPostgreSql16() {
@@ -70,5 +87,17 @@ class DatabaseMigrationTests {
 
         // Only Flyway's own bookkeeping table may exist; anything else would mean schema generation or an unexpected migration.
         assertThat(tables).isSubsetOf("flyway_schema_history");
+    }
+
+    @Test
+    void readinessAndHealthReportUpWhenTheDatabaseIsReachable() throws Exception {
+        assertThat(environment.getProperty("management.endpoint.health.group.readiness.include"))
+                .isEqualTo("readinessState,db");
+        mockMvc.perform(get("/actuator/health/readiness"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"));
+        mockMvc.perform(get("/actuator/health"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"));
     }
 }

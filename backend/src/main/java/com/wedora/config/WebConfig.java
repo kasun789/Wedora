@@ -1,25 +1,35 @@
 package com.wedora.config;
 
-import org.springframework.beans.factory.annotation.Value;
+import com.wedora.common.api.ApiPaths;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
-/** Web-layer configuration. Allows the configured frontend origins to call the REST API. */
+/**
+ * CORS for the REST API (all versions under {@link ApiPaths#BASE}). Actuator has its own CORS support,
+ * configured in application.yml from the same {@code wedora.cors.allowed-origins} property.
+ * Credentials are intentionally not enabled; revisit when authentication needs cookies.
+ */
 @Configuration
+@EnableConfigurationProperties(CorsProperties.class)
 public class WebConfig implements WebMvcConfigurer {
 
-    private final String[] allowedOrigins;
+    private static final long PREFLIGHT_CACHE_SECONDS = 3600;
 
-    public WebConfig(@Value("${wedora.cors.allowed-origins}") String[] allowedOrigins) {
-        this.allowedOrigins = allowedOrigins;
+    private final CorsProperties corsProperties;
+
+    public WebConfig(CorsProperties corsProperties) {
+        this.corsProperties = corsProperties;
     }
 
     @Override
     public void addCorsMappings(CorsRegistry registry) {
-        registry.addMapping("/api/**")
-                .allowedOrigins(allowedOrigins)
+        registry.addMapping(ApiPaths.BASE + "/**")
+                .allowedOrigins(corsProperties.allowedOrigins().toArray(String[]::new))
                 .allowedMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
-                .allowedHeaders("*");
+                .allowedHeaders("Content-Type", "Accept", "Authorization")
+                .allowCredentials(false)
+                .maxAge(PREFLIGHT_CACHE_SECONDS);
     }
 }

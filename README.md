@@ -2,7 +2,7 @@
 
 Wedora is a multi-tenant digital wedding invitation SaaS platform, initially targeting the Sri Lankan market. Couples will customise predefined invitation templates, share a public invitation page and manage guests and RSVPs.
 
-> **Status: foundation (WED-001) plus database migration infrastructure (WED-002).** There is no authentication, no business functionality and **no business tables yet**. Customer accounts are never self-registered; they will be provisioned by Wedora administrators in later tickets.
+> **Status: foundation (WED-001), database migration infrastructure (WED-002), and API/configuration standards (WED-003).** There is no authentication, no business functionality and **no business tables yet**. Customer accounts are never self-registered; they will be provisioned by Wedora administrators in later tickets.
 
 ## Technology stack
 
@@ -49,8 +49,9 @@ cp .env.example .env
 | `POSTGRES_PORT` | Docker | Host port bound to `127.0.0.1` (default 5432) |
 | `DATABASE_URL` | backend | JDBC URL, **required** (e.g. `jdbc:postgresql://localhost:5432/wedora`) |
 | `SERVER_PORT` | backend | HTTP port (default 8080) |
-| `CORS_ALLOWED_ORIGINS` | backend | Comma-separated frontend origins (default `http://localhost:5173`) |
-| `VITE_API_BASE_URL` | frontend | Backend API base URL (default `http://localhost:8080/api`) |
+| `SPRING_PROFILES_ACTIVE` | backend | `dev` (default if unset), `test`, or `prod`. **Production must set `prod`.** |
+| `CORS_ALLOWED_ORIGINS` | backend (prod only) | **Required in prod**: comma-separated explicit frontend origins, no wildcards. Ignored in dev, which allows `http://localhost:5173` and `:5174` |
+| `VITE_API_BASE_URL` | frontend | Backend API base URL (default `http://localhost:8080/api/v1`) |
 
 The backend loads `../.env` automatically when started from `backend/`; real environment variables take precedence. `.env` is git-ignored, only `.env.example` is committed. Keep `POSTGRES_PORT`, `POSTGRES_DB` and the host/port/name inside `DATABASE_URL` in sync. If a required database variable is missing, the backend stops at startup with `Could not resolve placeholder '<NAME>'` and Docker Compose reports `<NAME> is required`.
 
@@ -92,7 +93,7 @@ cd backend && mvn verify
 cd frontend && npm run build
 ```
 
-Backend tests: `WedoraApplicationTests` and `DatabaseConfigurationTests` need no database. `DatabaseMigrationTests` starts a real PostgreSQL 16 with Testcontainers and **requires a running Docker daemon**; it is reported as skipped when Docker is not available.
+Backend tests: `WedoraApplicationTests`, `DatabaseConfigurationTests`, and the API/configuration tests (`ApiStandardsWebMvcTests`, `ActuatorAndOpenApiTests`, `ProductionProfileTests`, `ProfileDefaultsTests`, `ApiResponseTests`, `CorsPropertiesTests`) need no database. `DatabaseMigrationTests` starts a real PostgreSQL 16 with Testcontainers and **requires a running Docker daemon**; it is reported as skipped when Docker is not available.
 
 ## Database
 
@@ -135,15 +136,38 @@ docker exec wedora-postgres sh -c 'psql -U "$POSTGRES_USER" -d postgres -c "DROP
 
 Restart the backend and Flyway re-applies all migrations. Restore a backup into an empty database with `docker exec -i wedora-postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < wedora_backup.sql`.
 
-## Health endpoint
+## Configuration and profiles
 
-`GET http://localhost:8080/actuator/health` returns `{"status":"UP"}` when the application (and, outside tests, its database connection) is healthy. Only the `health` actuator endpoint is exposed.
+| Profile | Used for | Notes |
+|---|---|---|
+| `dev` | Local development. **Default when no profile is set**, so production is never activated by accident. | Loads `../.env` if present, Swagger UI on, `com.wedora` logs at DEBUG, CORS for `localhost:5173/5174`. |
+| `test` | Automated tests (`@ActiveProfiles("test")`). | Database auto-configuration off for non-database tests. |
+| `prod` | Production. Set `SPRING_PROFILES_ACTIVE=prod`. | Swagger/OpenAPI off, INFO/WARN logging, graceful shutdown, no `.env` loading. |
 
-## API conventions
+Shared settings are in `application.yml`; profile-specific ones in `application-dev.yml` / `application-prod.yml` (test: `src/test/resources/application-test.yml`).
 
-- Business endpoints live under `/api/...`.
-- Errors use one JSON shape (`ApiError`: `timestamp`, `status`, `error`, `message`, `path`, optional `violations[]`), produced by `GlobalExceptionHandler`.
-- Validation failures return `400`, unknown resources `404`, unexpected errors `500` (details are logged, not returned).
+**Required in every profile:** `DATABASE_URL`, `POSTGRES_USER`, `POSTGRES_PASSWORD`. **Also required in `prod`:** `CORS_ALLOWED_ORIGINS`. A missing value stops startup with `Could not resolve placeholder '<NAME>'`; a wildcard or empty CORS list is rejected with a clear message. Optional: `SERVER_PORT` (default 8080). No secrets are stored in the repository.
+
+## API standards and documentation
+
+- Business endpoints live under **`/api/v1`**. Conventions (naming, versioning, status codes, success/error formats, pagination, validation, logging, CORS, testing) are in [`docs/standards/api-standards.md`](docs/standards/api-standards.md); backend layering rules are in [`docs/standards/backend-development-standards.md`](docs/standards/backend-development-standards.md).
+- Successful responses: `{"data": ..., "meta": {...}}`. Errors: RFC 9457 problem details (`application/problem+json`); unexpected errors return a generic message and an `errorId` that matches the server log.
+- **OpenAPI (dev only):** start the backend, then open <http://localhost:8080/swagger-ui/index.html> (UI) or <http://localhost:8080/v3/api-docs> (JSON). Both are disabled in `prod`.
+- No business endpoints exist yet, so the documentation currently lists the health endpoints and shared error schemas only.
+
+## Health endpoints
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /actuator/health` | Overall status including the database (`{"status":"UP"}`, no details). |
+| `GET /actuator/health/liveness` | Process is alive; independent of the database. |
+| `GET /actuator/health/readiness` | Ready to serve traffic; `503` while the database is unreachable. |
+
+Only the health endpoint is exposed by Actuator; environment, beans, properties and other endpoints are not.
+
+## CORS
+
+Allowed origins come from one property (`wedora.cors.allowed-origins`) used by both the REST API and Actuator. In `dev` these are `http://localhost:5173` and `http://localhost:5174`; in `prod` they come from `CORS_ALLOWED_ORIGINS`. Credentials are disabled; other origins receive `403`.
 
 ## Troubleshooting
 
@@ -152,5 +176,7 @@ Restart the backend and Flyway re-applies all migrations. Restore a backup into 
 - **Port 5432 already in use** – change `POSTGRES_PORT` (and `DATABASE_URL`) in `.env`.
 - **Changed the DB password in `.env` but login still fails** – PostgreSQL only reads the password when the data directory is first created. Change it in place instead: `docker exec -it wedora-postgres sh -c 'psql -U "$POSTGRES_USER" -d postgres'` then `ALTER USER wedora_user PASSWORD 'new_password';` (use your user name) and update `.env` to match.
 - **Backend fails at startup with a Flyway validation error** – an applied migration was edited or is missing. Restore the original file and add a new migration instead (see *Database migrations*).
-- **Frontend shows "Backend unreachable"** – backend not running, or the frontend origin is missing from `CORS_ALLOWED_ORIGINS`; also check `VITE_API_BASE_URL`.
+- **Frontend shows "Backend unreachable"** – backend not running, or the frontend runs on a port other than 5173/5174 (dev) / is missing from `CORS_ALLOWED_ORIGINS` (prod); also check `VITE_API_BASE_URL`.
+- **Backend refuses to start in `prod` with a CORS error** – set `CORS_ALLOWED_ORIGINS` to explicit origins (no `*`).
+- **Swagger UI returns 404** – it is only enabled in `dev`; check that `SPRING_PROFILES_ACTIVE` is not set to `prod`.
 - **Wrong Java version** – run `java -version`; Java 21 is required.
