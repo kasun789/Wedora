@@ -25,6 +25,9 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.security.servlet.SecurityAutoConfiguration;
+import org.springframework.boot.autoconfigure.security.servlet.SecurityFilterAutoConfiguration;
+import org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -38,7 +41,9 @@ import org.springframework.test.web.servlet.MockMvc;
  * authenticated non-administrator, no header = unauthenticated. The stand-in exists only in test sources;
  * the real deny-by-default behaviour is covered by {@link AdminAccessDefaultDenyTests}.
  */
-@WebMvcTest(AdminCustomerController.class)
+@WebMvcTest(controllers = AdminCustomerController.class,
+        excludeAutoConfiguration = {SecurityAutoConfiguration.class, SecurityFilterAutoConfiguration.class,
+        UserDetailsServiceAutoConfiguration.class})
 @ActiveProfiles("test")
 class AdminCustomerControllerTests {
 

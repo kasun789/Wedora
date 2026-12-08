@@ -77,16 +77,20 @@ The service checks for an existing e-mail first, but uniqueness is guaranteed by
 
 ## Authorization boundary (deny by default)
 
-No authentication exists yet, so **nothing can call this endpoint**:
+Administrator authentication still does not exist (customer login is WED-005; administrator login and RBAC are WED-007),
+so **nothing can call this endpoint over HTTP yet**:
 
-- Every path under `/api/v1/admin/**` (including unknown paths) passes through `AdminAccessInterceptor`, which asks an `AdminAuthorizer`.
-- With no `AdminAuthorizer` registered, `DenyAllAdminAuthorizer` is used: it rejects every request with `401`. There is no bypass, shared secret or hardcoded administrator.
-- CORS preflight (`OPTIONS`) requests are not blocked, so a browser client can reach the real check.
-- Authorization is checked before request validation.
+- Spring Security denies every request under `/api/v1/admin/**` to everyone: `401` for anonymous callers, `403` for a
+  logged-in customer. (Because CSRF is checked first, a state-changing request without a CSRF token gets `403`.)
+- Behind that rule, `AdminAccessInterceptor` / `AdminAuthorizer` remain as a second layer; with no `AdminAuthorizer`
+  registered, `DenyAllAdminAuthorizer` rejects everything. There is no bypass, shared secret or hardcoded administrator.
 
-**Integration needed with WED-005/006/007:** add Spring Security, authenticate administrators, and either register an `AdminAuthorizer` that returns the authenticated administrator (and throws `ForbiddenException` for non-admins) or replace the interceptor with `SecurityFilterChain` rules for `/api/v1/admin/**` requiring the ADMIN role, passing the administrator ID to the controller. Keep the `401`/`403` problem-details behaviour and the existing authorization tests, adapting only the way a test administrator is established.
+**Integration for WED-007:** authenticate administrators, replace the `denyAll()` rule for `/api/v1/admin/**` in
+`SecurityConfig` with a rule requiring the ADMIN role, and pass the administrator's id to the controller (replacing the
+interceptor's `AdminAuthorizer`). Keep the `401`/`403` problem-details behaviour and the authorization tests.
 
-Consequence: until WED-005 lands, customer accounts can only be created through the service in tests, not over HTTP. This is intentional.
+Consequence: until then, customer accounts can only be created through the service (in tests), not over HTTP.
+See [authentication.md](authentication.md).
 
 ## Audit
 
@@ -94,4 +98,5 @@ Recorded now: `created_at`, `created_by` (administrator) on `tenants` and `users
 
 ## Security dependencies
 
-Only `spring-security-crypto` was added (password hashing). The full Spring Security starter was deliberately not added: it would secure every endpoint, including health and Swagger, and belongs with authentication in WED-005.
+`spring-boot-starter-security` (added with WED-005) provides the password encoder used here (delegating BCrypt) and the
+authentication layer described in [authentication.md](authentication.md).

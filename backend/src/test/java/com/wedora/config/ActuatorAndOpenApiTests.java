@@ -2,6 +2,7 @@ package com.wedora.config;
 
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import com.wedora.modules.customer.service.CustomerAccountService;
+import com.wedora.modules.customer.service.UserAccountDirectory;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -23,6 +24,9 @@ class ActuatorAndOpenApiTests {
     /** No database in this test profile, so the repository-backed service is replaced by a mock. */
     @MockitoBean
     private CustomerAccountService customerAccountService;
+
+    @MockitoBean
+    private UserAccountDirectory userAccountDirectory;
 
     @Autowired
     private MockMvc mockMvc;
@@ -46,7 +50,7 @@ class ActuatorAndOpenApiTests {
     @Test
     void otherActuatorEndpointsAreNotExposed() throws Exception {
         for (String path : new String[] {"/actuator/env", "/actuator/beans", "/actuator/configprops", "/actuator/mappings", "/actuator/info"}) {
-            mockMvc.perform(get(path)).andExpect(status().isNotFound());
+            mockMvc.perform(get(path)).andExpect(status().isUnauthorized());
         }
     }
 

@@ -2,6 +2,7 @@ package com.wedora;
 
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import com.wedora.modules.customer.service.CustomerAccountService;
+import com.wedora.modules.customer.service.UserAccountDirectory;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -22,6 +23,9 @@ class WedoraApplicationTests {
     @MockitoBean
     private CustomerAccountService customerAccountService;
 
+    @MockitoBean
+    private UserAccountDirectory userAccountDirectory;
+
     @Autowired
     private MockMvc mockMvc;
 
@@ -37,10 +41,10 @@ class WedoraApplicationTests {
     }
 
     @Test
-    void unknownApiPathReturnsStructuredNotFound() throws Exception {
+    void unknownPathsAreDeniedByDefaultWithAProblemDetail() throws Exception {
         mockMvc.perform(get("/api/does-not-exist"))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
                 .andExpect(jsonPath("$.instance").value("/api/does-not-exist"));
     }
 }

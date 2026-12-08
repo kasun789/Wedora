@@ -19,6 +19,9 @@ import jakarta.validation.constraints.Size;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.security.servlet.SecurityAutoConfiguration;
+import org.springframework.boot.autoconfigure.security.servlet.SecurityFilterAutoConfiguration;
+import org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.http.HttpStatus;
@@ -39,7 +42,9 @@ import org.springframework.web.bind.annotation.RestController;
  * Copy this style for real controllers. The controller below exists only in test sources and is
  * not part of the application (a nested @TestConfiguration is never picked up by component scanning).
  */
-@WebMvcTest
+@WebMvcTest(controllers = ApiStandardsWebMvcTests.TestResourceController.class,
+        excludeAutoConfiguration = {SecurityAutoConfiguration.class, SecurityFilterAutoConfiguration.class,
+        UserDetailsServiceAutoConfiguration.class})
 @ActiveProfiles("test")
 class ApiStandardsWebMvcTests {
 
@@ -216,7 +221,7 @@ class ApiStandardsWebMvcTests {
             mockMvc.perform(get(BASE + "/abc").header("Origin", origin))
                     .andExpect(status().isOk())
                     .andExpect(header().string("Access-Control-Allow-Origin", origin))
-                    .andExpect(header().doesNotExist("Access-Control-Allow-Credentials"));
+                    .andExpect(header().string("Access-Control-Allow-Credentials", "true"));
         }
     }
 

@@ -2,6 +2,7 @@ package com.wedora.modules.customer.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -243,7 +244,7 @@ class CustomerAccountIntegrationTests {
 
     @Test
     void unauthenticatedRequestIsDeniedAndCreatesNothing() throws Exception {
-        mockMvc.perform(post(ApiPaths.ADMIN + "/customers").contentType(MediaType.APPLICATION_JSON)
+        mockMvc.perform(post(ApiPaths.ADMIN + "/customers").with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"fullName\":\"Sample\",\"email\":\"anon@example.com\",\"phoneNumber\":\"+94771234567\"}"))
                 .andExpect(status().isUnauthorized());
 

@@ -85,7 +85,11 @@ com.wedora
 - Tenant isolation is **not** automatic: every query on tenant-owned data must be filtered by the tenant of the authenticated user, and the tenant must never come from request input. Cross-tenant access returns `404`.
 - Keep production configuration minimal: Swagger/OpenAPI off, only the health Actuator endpoint exposed, explicit CORS origins (no wildcards), no development settings in `application-prod.yml`.
 - Customers cannot self-register; account creation is an admin-only use case (`POST /api/v1/admin/customers`, WED-004).
-- **Admin endpoints are deny-by-default:** everything under `/api/v1/admin/**` passes through `AdminAccessInterceptor`; without a registered `AdminAuthorizer` all requests get `401`. Never add a bypass, development shortcut or hardcoded administrator.
+- **Deny by default:** `SecurityConfig` opens only what is listed; every other path is refused. `/api/v1/admin/**` is denied to everyone until RBAC (WED-007). Never add a bypass, development shortcut or hardcoded administrator.
+- **Identity and tenant come from the security context** (`@AuthenticationPrincipal AuthenticatedUser`), never from request parameters, headers or bodies. Every tenant-owned query must be filtered by the principal's `tenantId`.
+- **Authentication failures are generic:** the same status, message and (as far as practical) timing for unknown account, wrong password and ineligible account; check account state *after* the password.
+- **Sessions and CSRF:** do not disable CSRF, do not put tokens or session ids in `localStorage`, and do not log them. Changing the authentication state (login, password change) must change the session id.
+- **Tests that need no security** (`@WebMvcTest` of a single controller) exclude the security auto-configuration explicitly; anything about security uses the full context with the real filter chain.
 - **Passwords:** only ever stored as a hash from the injected `PasswordEncoder` (delegating BCrypt). Generate secrets with `SecureRandom`. A credential may appear in one HTTP response where the workflow requires it, with `Cache-Control: no-store`; it must never be logged, stored in plain text, or placed in exception messages, and DTOs holding secrets must override `toString()`.
 - **Uniqueness** is enforced by database constraints; a pre-check in the service is only a fast path. Translate the specific constraint violation to `ConflictException`.
 - Keep dependencies few and current; add a dependency only with a clear need.

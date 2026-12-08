@@ -35,8 +35,9 @@ URI-based: `/api/v1`. Adding fields or endpoints is **not** breaking and stays i
 | `201 Created` | Successful `POST` that creates a resource; include a `Location` header **when the created resource can be fetched at a URL** (omitted while no `GET` for it exists, e.g. `POST /admin/customers` in WED-004). |
 | `204 No Content` | Successful `DELETE` or update with nothing to return (no body, no envelope). |
 | `400 Bad Request` | Malformed JSON, invalid/missing parameters, validation failures. |
-| `401 Unauthorized` / `403 Forbidden` | Not authenticated / not allowed. Implemented as `UnauthorizedException` / `ForbiddenException`; today every `/api/v1/admin/**` request gets `401` (deny by default, see `customer-account-provisioning.md`). Accessing another tenant's resource returns `404`, not `403`, so existence is not revealed. |
-| `404 Not Found` | Unknown URL or resource. |
+| `401 Unauthorized` / `403 Forbidden` | Not authenticated / not allowed (session-based, see `docs/architecture/authentication.md`). Written by the security filters as problem details; `403` is also returned for a missing/invalid CSRF token. `/api/v1/admin/**` is denied to everyone until RBAC (WED-007). Accessing another tenant's resource returns `404`, not `403`, so existence is not revealed. |
+| `404 Not Found` | Unknown URL or resource (anonymous callers get `401` for anything not explicitly public). |
+| `429 Too Many Requests` | Rate limit reached (failed logins); `Retry-After` header in seconds. |
 | `405 Method Not Allowed` | Method not supported on the URL (`Allow` header included). |
 | `409 Conflict` | State conflict, e.g. duplicate unique value, optimistic-lock failure. Implemented as `ConflictException`; the message must not echo user data (e-mail, phone). |
 | `415 Unsupported Media Type` | Request content type not supported. |
@@ -128,9 +129,16 @@ Use Jakarta Bean Validation on request DTOs (records) and annotate the controlle
 - Allowed origins come from `wedora.cors.allowed-origins`, which is the single source for both the REST API and Actuator.
   - `dev`: `http://localhost:5173`, `http://localhost:5174` (fixed in `application-dev.yml`).
   - `prod`: environment variable `CORS_ALLOWED_ORIGINS`, comma-separated, e.g. `https://app.wedora.lk,https://admin.wedora.lk`. It is required; startup fails if it is missing, and wildcards (`*`) are rejected.
-- REST API (`/api/**`): methods `GET, POST, PUT, PATCH, DELETE, OPTIONS`; headers `Content-Type, Accept, Authorization`; credentials **disabled**; preflight cached for 1 hour. Revisit credentials only if cookies are introduced.
+- REST API (`/api/**`): methods `GET, POST, PUT, PATCH, DELETE, OPTIONS`; headers `Content-Type, Accept, X-XSRF-TOKEN`; credentials **enabled** (the session cookie) for the explicit origins only; `Retry-After` exposed; preflight cached for 1 hour. One `CorsPolicy` feeds both the Spring Security CORS filter and the MVC mapping.
 - Actuator has its own CORS support (it does not use the MVC configuration). It is configured in `application.yml` from the same property, `GET` only, so the frontend can read `/actuator/health`.
 - Requests from other origins receive `403`.
+
+## 11a. Authentication and CSRF
+
+Authentication is a server-side session in an HttpOnly cookie. Every `POST`/`PUT`/`PATCH`/`DELETE` must carry the CSRF token in
+`X-XSRF-TOKEN` (obtain it from `GET /api/v1/auth/csrf`); requests need credentials (`withCredentials`). New endpoints are
+**denied by default** and must be opened explicitly in `SecurityConfig`. Controllers read the caller from the security context
+(`@AuthenticationPrincipal AuthenticatedUser`), never from a parameter, header or body field.
 
 ## 12. Health endpoints
 

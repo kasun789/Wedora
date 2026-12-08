@@ -12,6 +12,10 @@ springdoc:
 
 server:
   shutdown: graceful
+  servlet:
+    session:
+      cookie:
+        secure: true
 
 spring:
   lifecycle:

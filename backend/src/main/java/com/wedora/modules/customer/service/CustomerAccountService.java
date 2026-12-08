@@ -8,7 +8,6 @@ import com.wedora.modules.customer.entity.UserAccount;
 import com.wedora.modules.customer.repository.TenantRepository;
 import com.wedora.modules.customer.repository.UserAccountRepository;
 import java.time.Instant;
-import java.util.Locale;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -92,7 +91,7 @@ public class CustomerAccountService {
 
     /** E-mail addresses are compared case-insensitively: trimmed and lower-cased with a locale-independent rule. */
     static String normalizeEmail(String email) {
-        return email.trim().toLowerCase(Locale.ROOT);
+        return EmailAddresses.normalize(email);
     }
 
     /** Stores E.164. Sri Lankan national numbers ({@code 0771234567}) become {@code +94771234567}. */

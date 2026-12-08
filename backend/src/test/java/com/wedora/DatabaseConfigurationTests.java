@@ -2,6 +2,7 @@ package com.wedora;
 
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import com.wedora.modules.customer.service.CustomerAccountService;
+import com.wedora.modules.customer.service.UserAccountDirectory;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Test;
@@ -21,6 +22,9 @@ class DatabaseConfigurationTests {
     /** No database in this test profile, so the repository-backed service is replaced by a mock. */
     @MockitoBean
     private CustomerAccountService customerAccountService;
+
+    @MockitoBean
+    private UserAccountDirectory userAccountDirectory;
 
     @Autowired
     private Environment env;

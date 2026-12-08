@@ -175,7 +175,8 @@ Created by `V1__create_tenants_and_users.sql`; mapped by the entities `Tenant` a
 | `password_hash` | `text` NOT NULL | `{bcrypt}...`; never plain text |
 | `must_change_password` | `boolean` NOT NULL, default `true` | |
 | `temporary_password_issued_at` | `timestamptz` NULL | for future temporary-password expiry |
-| `is_active` | `boolean` NOT NULL, default `true` | |
+| `is_active` | `boolean` NOT NULL, default `true` | login is refused when false |
+| `last_login_at` | `timestamptz` NULL | added by `V2__add_last_login_to_users.sql` (WED-005); set on each successful login |
 | `created_at`, `updated_at` | `timestamptz` NOT NULL, default `now()` | |
 | `created_by` | `uuid` NULL | FK `fk_users__users_created_by` → `users(id)` |
 

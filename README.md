@@ -2,7 +2,7 @@
 
 Wedora is a multi-tenant digital wedding invitation SaaS platform, initially targeting the Sri Lankan market. Couples will customise predefined invitation templates, share a public invitation page and manage guests and RSVPs.
 
-> **Status: foundation (WED-001), database migration infrastructure (WED-002), API/configuration standards (WED-003), and admin-managed customer account creation (WED-004).** There is no authentication, no business functionality and only the `tenants` and `users` tables so far. Customer accounts are never self-registered; they will be provisioned by Wedora administrators in later tickets.
+> **Status: foundation (WED-001), database migrations (WED-002), API/configuration standards (WED-003), admin-managed customer account creation (WED-004) and customer login/logout (WED-005).** Customer accounts are never self-registered; administrators provision them (the admin API stays locked until administrator authentication/RBAC, WED-007). The first-login password change is WED-006.
 
 ## Technology stack
 
@@ -93,7 +93,7 @@ cd backend && mvn verify
 cd frontend && npm run build
 ```
 
-Backend tests: `WedoraApplicationTests`, `DatabaseConfigurationTests`, and the API/configuration tests (`ApiStandardsWebMvcTests`, `ActuatorAndOpenApiTests`, `ProductionProfileTests`, `ProfileDefaultsTests`, `ApiResponseTests`, `CorsPropertiesTests`) need no database. `DatabaseMigrationTests` and `CustomerAccountIntegrationTests` start a real PostgreSQL 16 with Testcontainers and **require a running Docker daemon**; they are reported as skipped when Docker is not available. Customer-account unit and controller tests (`CustomerAccountServiceTests`, `TemporaryPasswordGeneratorTests`, `CreateCustomerRequestValidationTests`, `AdminCustomerControllerTests`, `AdminCustomerDefaultDenyTests`) need no database.
+Backend tests: `WedoraApplicationTests`, `DatabaseConfigurationTests`, and the API/configuration tests (`ApiStandardsWebMvcTests`, `ActuatorAndOpenApiTests`, `ProductionProfileTests`, `ProfileDefaultsTests`, `ApiResponseTests`, `CorsPropertiesTests`) need no database. `DatabaseMigrationTests` and `CustomerAccountIntegrationTests` and `AuthenticationIntegrationTests` start a real PostgreSQL 16 with Testcontainers and **require a running Docker daemon**; they are reported as skipped when Docker is not available. Customer-account unit and controller tests (`CustomerAccountServiceTests`, `TemporaryPasswordGeneratorTests`, `CreateCustomerRequestValidationTests`, `AdminCustomerControllerTests`, `AdminAccessDefaultDenyTests`) need no database. Authentication tests that need no database: `CustomerAuthenticationServiceTests`, `LoginThrottleTests`, `AuthenticationFlowTests` (real security filter chain, mocked account lookup) and `AuthSessionCookieTests` (real embedded server, checks cookie attributes and session-id change).
 
 ## Database
 
@@ -159,7 +159,16 @@ Shared settings are in `application.yml`; profile-specific ones in `application-
 
 Customers cannot self-register. An administrator creates the account with `POST /api/v1/admin/customers` (`fullName`, `email`, `phoneNumber`); the backend creates a tenant and its customer user, generates a secure temporary password, stores only its BCrypt hash and returns the password **once** in the `201` response. The customer must change it on first login (not implemented yet).
 
-**The endpoint cannot be called yet:** administrator authentication does not exist, so everything under `/api/v1/admin/**` is denied by default (`401`) until WED-005/WED-007 provide it. This is intentional; there is no bypass. Details, field rules, errors and the integration plan: [`docs/architecture/customer-account-provisioning.md`](docs/architecture/customer-account-provisioning.md). The schema is documented in [`database-design.md`](docs/architecture/database-design.md) section 8.
+**The endpoint cannot be called yet:** administrator authentication does not exist, so everything under `/api/v1/admin/**` is denied to everyone by default until WED-007 provides it. This is intentional; there is no bypass. Details, field rules, errors and the integration plan: [`docs/architecture/customer-account-provisioning.md`](docs/architecture/customer-account-provisioning.md). The schema is documented in [`database-design.md`](docs/architecture/database-design.md) section 8.
+
+## Authentication (WED-005)
+
+Customers log in with e-mail and password (`POST /api/v1/auth/login`) and receive a server-side session in an HttpOnly
+`WEDORA_SESSION` cookie (`SameSite=Lax`, `Secure` in prod, 30 minutes idle). `GET /api/v1/auth/me` returns the current user,
+`POST /api/v1/auth/logout` ends the session. State-changing requests need a CSRF token (`GET /api/v1/auth/csrf`, header
+`X-XSRF-TOKEN`); the frontend `apiClient` already handles credentials and the token. Accounts with a temporary password get a
+restricted session until WED-006. Failed logins are throttled (5 per e-mail and client, 20 per e-mail, per 15 minutes).
+No new environment variables are required. Full details: [`docs/architecture/authentication.md`](docs/architecture/authentication.md).
 
 ## Health endpoints
 
@@ -173,7 +182,7 @@ Only the health endpoint is exposed by Actuator; environment, beans, properties 
 
 ## CORS
 
-Allowed origins come from one property (`wedora.cors.allowed-origins`) used by both the REST API and Actuator. In `dev` these are `http://localhost:5173` and `http://localhost:5174`; in `prod` they come from `CORS_ALLOWED_ORIGINS`. Credentials are disabled; other origins receive `403`.
+Allowed origins come from one property (`wedora.cors.allowed-origins`) used by both the REST API and Actuator. In `dev` these are `http://localhost:5173` and `http://localhost:5174`; in `prod` they come from `CORS_ALLOWED_ORIGINS`. Credentials are enabled (the session cookie) for those explicit origins only; other origins receive `403`.
 
 ## Troubleshooting
 
@@ -184,6 +193,6 @@ Allowed origins come from one property (`wedora.cors.allowed-origins`) used by b
 - **Backend fails at startup with a Flyway validation error** – an applied migration was edited or is missing. Restore the original file and add a new migration instead (see *Database migrations*).
 - **Frontend shows "Backend unreachable"** – backend not running, or the frontend runs on a port other than 5173/5174 (dev) / is missing from `CORS_ALLOWED_ORIGINS` (prod); also check `VITE_API_BASE_URL`.
 - **Backend refuses to start in `prod` with a CORS error** – set `CORS_ALLOWED_ORIGINS` to explicit origins (no `*`).
-- **`POST /api/v1/admin/customers` returns 401** – expected until administrator authentication is implemented (WED-005); see Customer account creation.
+- **`POST /api/v1/admin/customers` returns 401/403** – expected until administrator authentication is implemented (WED-007); see Customer account creation.
 - **Swagger UI returns 404** – it is only enabled in `dev`; check that `SPRING_PROFILES_ACTIVE` is not set to `prod`.
 - **Wrong Java version** – run `java -version`; Java 21 is required.

@@ -1,0 +1,28 @@
+# Production. All environment-specific values come from environment variables.
+# Required: DATABASE_URL, POSTGRES_USER, POSTGRES_PASSWORD, CORS_ALLOWED_ORIGINS. Activate with SPRING_PROFILES_ACTIVE=prod.
+wedora:
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS}   # Comma-separated explicit origins; wildcards are rejected at startup.
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+server:
+  shutdown: graceful
+  servlet:
+    session:
+      cookie:
+        secure: true           # Session and CSRF cookies are only sent over HTTPS.
+
+spring:
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+
+logging:
+  level:
+    com.wedora: INFO
+    org.springframework: WARN
+    org.hibernate: WARN

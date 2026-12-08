@@ -17,6 +17,7 @@ import io.swagger.v3.oas.models.media.Schema;
 import io.swagger.v3.oas.models.media.StringSchema;
 import io.swagger.v3.oas.models.responses.ApiResponse;
 import io.swagger.v3.oas.models.responses.ApiResponses;
+import io.swagger.v3.oas.models.security.SecurityScheme;
 import java.util.List;
 import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springframework.context.annotation.Bean;
@@ -49,10 +50,15 @@ public class OpenApiConfig {
                 .paths(operationalPaths())
                 .components(new Components()
                         .addSchemas("ProblemDetail", problemDetailSchema())
+                        .addSecuritySchemes("sessionCookie", new SecurityScheme()
+                                .type(SecurityScheme.Type.APIKEY).in(SecurityScheme.In.COOKIE).name("WEDORA_SESSION")
+                                .description("HttpOnly session cookie set by POST /api/v1/auth/login. State-changing requests "
+                                        + "must also send the X-XSRF-TOKEN header (see GET /api/v1/auth/csrf)."))
                         .addResponses("BadRequest", problemResponse("The request is malformed or failed validation."))
                         .addResponses("Unauthorized", problemResponse("Authentication is required."))
                         .addResponses("Forbidden", problemResponse("The caller is not allowed to perform this operation."))
                         .addResponses("Conflict", problemResponse("The request conflicts with existing data, e.g. a duplicate value."))
+                        .addResponses("TooManyRequests", problemResponse("Too many failed attempts. See the Retry-After header."))
                         .addResponses("NotFound", problemResponse("The requested resource does not exist."))
                         .addResponses("MethodNotAllowed", problemResponse("The HTTP method is not supported for this resource."))
                         .addResponses("UnsupportedMediaType", problemResponse("The request content type is not supported."))
@@ -84,12 +90,25 @@ public class OpenApiConfig {
 
     private static Paths operationalPaths() {
         return new Paths()
+                .addPathItem(ApiPaths.V1 + "/auth/logout", logoutPath())
                 .addPathItem("/actuator/health", healthPath("Overall application health",
                         "Aggregated health, including the database connection. Returns only the status, never details."))
                 .addPathItem("/actuator/health/liveness", healthPath("Liveness probe",
                         "UP while the application process is running correctly. Does not check the database."))
                 .addPathItem("/actuator/health/readiness", healthPath("Readiness probe",
                         "UP when the application can serve traffic, which includes a working database connection."));
+    }
+
+    /** Logout is handled by Spring Security's logout filter, so it is described here rather than on a controller. */
+    private static PathItem logoutPath() {
+        return new PathItem().post(new Operation()
+                .addTagsItem("Authentication")
+                .summary("Log out")
+                .description("Invalidates the session and expires the session cookie. Idempotent: succeeds even when "
+                        + "there is no valid session. Requires the CSRF header.")
+                .responses(new ApiResponses()
+                        .addApiResponse("204", new ApiResponse().description("Logged out"))
+                        .addApiResponse("403", new ApiResponse().$ref("#/components/responses/Forbidden"))));
     }
 
     private static PathItem healthPath(String summary, String description) {

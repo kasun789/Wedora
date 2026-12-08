@@ -9,6 +9,17 @@ spring:
   datasource:
     password: unused-in-tests
 
+server:
+  servlet:
+    session:
+      timeout: 30m
+      tracking-modes: cookie
+      cookie:
+        name: WEDORA_SESSION
+        http-only: true
+        same-site: lax
+        path: /
+
 wedora:
   cors:
     allowed-origins: http://localhost:5173,http://localhost:5174

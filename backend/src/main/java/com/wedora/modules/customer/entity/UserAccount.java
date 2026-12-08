@@ -59,6 +59,9 @@ public class UserAccount {
     @Column(name = "is_active", nullable = false)
     private boolean active;
 
+    @Column(name = "last_login_at")
+    private Instant lastLoginAt;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -129,6 +132,10 @@ public class UserAccount {
 
     public boolean isActive() {
         return active;
+    }
+
+    public Instant getLastLoginAt() {
+        return lastLoginAt;
     }
 
     public Instant getCreatedAt() {

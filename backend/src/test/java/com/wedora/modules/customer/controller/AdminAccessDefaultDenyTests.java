@@ -9,10 +9,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.wedora.common.api.ApiPaths;
+import com.wedora.common.security.ProblemDetailAccessDeniedHandler;
+import com.wedora.common.security.ProblemDetailAuthenticationEntryPoint;
+import com.wedora.common.security.ProblemResponseWriter;
+import com.wedora.config.PasswordConfig;
+import com.wedora.config.SecurityConfig;
+import com.wedora.modules.auth.security.CustomerUserDetailsService;
 import com.wedora.modules.customer.service.CustomerAccountService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -22,7 +29,9 @@ import org.springframework.test.web.servlet.MockMvc;
  * The production default: no AdminAuthorizer is registered, so every admin request is rejected, whatever
  * credentials or headers it carries. Authorization must not be weakened while authentication does not exist.
  */
-@WebMvcTest(AdminCustomerController.class)
+@WebMvcTest(controllers = AdminCustomerController.class)
+@Import({SecurityConfig.class, PasswordConfig.class, ProblemResponseWriter.class,
+        ProblemDetailAuthenticationEntryPoint.class, ProblemDetailAccessDeniedHandler.class})
 @ActiveProfiles("test")
 class AdminAccessDefaultDenyTests {
 
@@ -35,6 +44,9 @@ class AdminAccessDefaultDenyTests {
 
     @MockitoBean
     private CustomerAccountService customerAccountService;
+
+    @MockitoBean
+    private CustomerUserDetailsService customerUserDetailsService;
 
     @Test
     void createCustomerIsDeniedEvenWithCredentialLookingHeaders() throws Exception {

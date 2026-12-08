@@ -2,6 +2,7 @@ package com.wedora.config;
 
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import com.wedora.modules.customer.service.CustomerAccountService;
+import com.wedora.modules.customer.service.UserAccountDirectory;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -30,6 +31,9 @@ class ProductionProfileTests {
     @MockitoBean
     private CustomerAccountService customerAccountService;
 
+    @MockitoBean
+    private UserAccountDirectory userAccountDirectory;
+
     @Autowired
     private MockMvc mockMvc;
 
@@ -51,6 +55,13 @@ class ProductionProfileTests {
                 .andExpect(header().string("Access-Control-Allow-Origin", "https://app.wedora.example"));
         mockMvc.perform(get("/actuator/health").header("Origin", "http://localhost:5173"))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void sessionCookieIsSecureHttpOnlyAndSameSite() {
+        assertThat(env.getProperty("server.servlet.session.cookie.secure", Boolean.class)).isTrue();
+        assertThat(env.getProperty("server.servlet.session.cookie.http-only", Boolean.class)).isTrue();
+        assertThat(env.getProperty("server.servlet.session.cookie.same-site")).isEqualTo("lax");
     }
 
     @Test
