@@ -63,6 +63,11 @@ public final class AuthenticatedUser implements UserDetails, CredentialsContaine
         return mustChangePassword;
     }
 
+    /** The same user after the first-login password change: the restriction is lifted and no hash is held. */
+    public AuthenticatedUser withPasswordChangeCompleted() {
+        return new AuthenticatedUser(userId, tenantId, email, fullName, null, enabled, false);
+    }
+
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
         return List.of(new SimpleGrantedAuthority(mustChangePassword ? PASSWORD_CHANGE_REQUIRED : ROLE_CUSTOMER));

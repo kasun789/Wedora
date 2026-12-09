@@ -2,7 +2,7 @@
 
 Wedora is a multi-tenant digital wedding invitation SaaS platform, initially targeting the Sri Lankan market. Couples will customise predefined invitation templates, share a public invitation page and manage guests and RSVPs.
 
-> **Status: foundation (WED-001), database migrations (WED-002), API/configuration standards (WED-003), admin-managed customer account creation (WED-004) and customer login/logout (WED-005).** Customer accounts are never self-registered; administrators provision them (the admin API stays locked until administrator authentication/RBAC, WED-007). The first-login password change is WED-006.
+> **Status: foundation (WED-001), database migrations (WED-002), API/configuration standards (WED-003), admin-managed customer account creation (WED-004) and customer login/logout (WED-005) and first-login password change (WED-006).** Customer accounts are never self-registered; administrators provision them (the admin API stays locked until administrator authentication/RBAC, WED-007). The first-login password change is WED-006.
 
 ## Technology stack
 
@@ -93,7 +93,7 @@ cd backend && mvn verify
 cd frontend && npm run build
 ```
 
-Backend tests: `WedoraApplicationTests`, `DatabaseConfigurationTests`, and the API/configuration tests (`ApiStandardsWebMvcTests`, `ActuatorAndOpenApiTests`, `ProductionProfileTests`, `ProfileDefaultsTests`, `ApiResponseTests`, `CorsPropertiesTests`) need no database. `DatabaseMigrationTests` and `CustomerAccountIntegrationTests` and `AuthenticationIntegrationTests` start a real PostgreSQL 16 with Testcontainers and **require a running Docker daemon**; they are reported as skipped when Docker is not available. Customer-account unit and controller tests (`CustomerAccountServiceTests`, `TemporaryPasswordGeneratorTests`, `CreateCustomerRequestValidationTests`, `AdminCustomerControllerTests`, `AdminAccessDefaultDenyTests`) need no database. Authentication tests that need no database: `CustomerAuthenticationServiceTests`, `LoginThrottleTests`, `AuthenticationFlowTests` (real security filter chain, mocked account lookup) and `AuthSessionCookieTests` (real embedded server, checks cookie attributes and session-id change).
+Backend tests: `WedoraApplicationTests`, `DatabaseConfigurationTests`, and the API/configuration tests (`ApiStandardsWebMvcTests`, `ActuatorAndOpenApiTests`, `ProductionProfileTests`, `ProfileDefaultsTests`, `ApiResponseTests`, `CorsPropertiesTests`) need no database. `DatabaseMigrationTests` and `CustomerAccountIntegrationTests` and `AuthenticationIntegrationTests` start a real PostgreSQL 16 with Testcontainers and **require a running Docker daemon**; they are reported as skipped when Docker is not available. Customer-account unit and controller tests (`CustomerAccountServiceTests`, `TemporaryPasswordGeneratorTests`, `CreateCustomerRequestValidationTests`, `AdminCustomerControllerTests`, `AdminAccessDefaultDenyTests`) need no database. Authentication tests that need no database: `CustomerAuthenticationServiceTests`, `LoginThrottleTests`, `AuthenticationFlowTests` (real security filter chain, mocked account lookup) and `AuthSessionCookieTests` (real embedded server, checks cookie attributes and session-id change). First-login password change: `PasswordPolicyTests`, `PasswordChangeServiceTests` and `PasswordChangeFlowTests` need no database; `PasswordChangeIntegrationTests` needs Docker.
 
 ## Database
 
@@ -167,7 +167,7 @@ Customers log in with e-mail and password (`POST /api/v1/auth/login`) and receiv
 `WEDORA_SESSION` cookie (`SameSite=Lax`, `Secure` in prod, 30 minutes idle). `GET /api/v1/auth/me` returns the current user,
 `POST /api/v1/auth/logout` ends the session. State-changing requests need a CSRF token (`GET /api/v1/auth/csrf`, header
 `X-XSRF-TOKEN`); the frontend `apiClient` already handles credentials and the token. Accounts with a temporary password get a
-restricted session until WED-006. Failed logins are throttled (5 per e-mail and client, 20 per e-mail, per 15 minutes).
+restricted session until they change the password with `POST /api/v1/auth/change-password` (policy: 12 to 128 characters, at most 72 bytes because of BCrypt, no common passwords; configurable under `wedora.security.password`). The change keeps the session, lifts the restriction and ends the customer's other sessions. Failed logins are throttled (5 per e-mail and client, 20 per e-mail, per 15 minutes).
 No new environment variables are required. Full details: [`docs/architecture/authentication.md`](docs/architecture/authentication.md).
 
 ## Health endpoints

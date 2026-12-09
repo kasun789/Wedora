@@ -3,9 +3,12 @@ package com.wedora.config;
 import com.wedora.common.api.ApiPaths;
 import com.wedora.common.security.ProblemDetailAccessDeniedHandler;
 import com.wedora.common.security.ProblemDetailAuthenticationEntryPoint;
+import com.wedora.common.security.ProblemResponseWriter;
+import com.wedora.modules.auth.security.AuthenticatedUser;
 import com.wedora.modules.auth.security.CustomerAuthenticationProvider;
 import com.wedora.modules.auth.security.CustomerUserDetailsService;
 import com.wedora.modules.auth.security.LoginThrottleProperties;
+import com.wedora.modules.auth.security.PasswordPolicyProperties;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
@@ -21,11 +24,14 @@ import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.session.SessionRegistry;
+import org.springframework.security.core.session.SessionRegistryImpl;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
 import org.springframework.security.web.authentication.session.ChangeSessionIdAuthenticationStrategy;
 import org.springframework.security.web.authentication.session.CompositeSessionAuthenticationStrategy;
+import org.springframework.security.web.authentication.session.RegisterSessionAuthenticationStrategy;
 import org.springframework.security.web.authentication.session.SessionAuthenticationStrategy;
 import org.springframework.security.web.context.DelegatingSecurityContextRepository;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
@@ -38,6 +44,7 @@ import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.csrf.CsrfTokenRequestHandler;
 import org.springframework.security.web.csrf.XorCsrfTokenRequestAttributeHandler;
+import org.springframework.security.web.session.HttpSessionEventPublisher;
 import org.springframework.util.StringUtils;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -49,15 +56,14 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
  *   <li><b>Sessions:</b> server-side HttpSession; the browser only holds an HttpOnly session cookie. No tokens are
  *       issued and nothing is kept in localStorage. Cookie name, SameSite, Secure and timeout are configured under
  *       {@code server.servlet.session} per profile.</li>
- *   <li><b>CSRF:</b> enabled for every state-changing request except the permanently denied admin routes. The token
- *       cookie is HttpOnly and the client obtains the token to send in {@code X-XSRF-TOKEN} from
- *       {@code GET /api/v1/auth/csrf}.</li>
+ *   <li><b>CSRF:</b> enabled for every state-changing request. The token cookie is HttpOnly and the client obtains
+ *       the token to send in {@code X-XSRF-TOKEN} from {@code GET /api/v1/auth/csrf}.</li>
  *   <li><b>Authorisation:</b> deny by default; only the rules listed below are open.</li>
  * </ul>
  */
 @Configuration
 @EnableWebSecurity
-@EnableConfigurationProperties({LoginThrottleProperties.class, CorsProperties.class})
+@EnableConfigurationProperties({LoginThrottleProperties.class, PasswordPolicyProperties.class, CorsProperties.class})
 public class SecurityConfig {
 
     private static final String LOGOUT_URL = ApiPaths.V1 + "/auth/logout";
@@ -77,12 +83,30 @@ public class SecurityConfig {
         return repository;
     }
 
-    /** Applied after a manual login: new session id (fixation protection) and a fresh CSRF token. */
+    /** Tracks the sessions of each user, so that all other sessions can be ended after a password change. */
     @Bean
-    SessionAuthenticationStrategy sessionAuthenticationStrategy(CsrfTokenRepository csrfTokenRepository) {
+    SessionRegistry sessionRegistry() {
+        return new SessionRegistryImpl();
+    }
+
+    /** Lets the registry forget sessions the container destroys or whose id changes. */
+    @Bean
+    HttpSessionEventPublisher httpSessionEventPublisher() {
+        return new HttpSessionEventPublisher();
+    }
+
+    /** Applied after a manual login: new session id (fixation protection), registration, and a fresh CSRF token. */
+    @Bean
+    SessionAuthenticationStrategy sessionAuthenticationStrategy(CsrfTokenRepository csrfTokenRepository,
+                                                                SessionRegistry sessionRegistry) {
         return new CompositeSessionAuthenticationStrategy(List.of(
                 new ChangeSessionIdAuthenticationStrategy(),
-                new CsrfAuthenticationStrategy(csrfTokenRepository)));
+                new RegisterSessionAuthenticationStrategy(sessionRegistry),
+                new CsrfAuthenticationStrategy(csrfTokenRepository),
+                (authentication, request, response) -> {
+                    CsrfToken token = csrfTokenRepository.generateToken(request);
+                    csrfTokenRepository.saveToken(token, request, response);
+                }));
     }
 
     @Bean
@@ -109,6 +133,7 @@ public class SecurityConfig {
                                             CorsConfigurationSource corsConfigurationSource,
                                             ProblemDetailAuthenticationEntryPoint entryPoint,
                                             ProblemDetailAccessDeniedHandler accessDeniedHandler,
+                                            SessionRegistry sessionRegistry, ProblemResponseWriter problemWriter,
                                             ServerProperties serverProperties) throws Exception {
         String sessionCookieName = serverProperties.getServlet().getSession().getCookie().getName();
 
@@ -123,7 +148,15 @@ public class SecurityConfig {
                 .securityContext(context -> context.securityContextRepository(securityContextRepository))
                 .sessionManagement(session -> session
                         .sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED)
-                        .sessionFixation(fixation -> fixation.changeSessionId()))
+                        .sessionFixation(fixation -> fixation.changeSessionId())
+                        // Unlimited sessions per user (a couple shares one account); the registry is used to expire
+                        // sessions on purpose, e.g. after a password change.
+                        .sessionConcurrency(concurrency -> concurrency
+                                .maximumSessions(-1)
+                                .sessionRegistry(sessionRegistry)
+                                .expiredSessionStrategy(event -> problemWriter.write(event.getRequest(),
+                                        event.getResponse(), HttpStatus.UNAUTHORIZED, "Unauthorized",
+                                        "The session has ended. Please log in again."))))
                 // The API never redirects back to a saved request, and saving one would create sessions for anonymous callers.
                 .requestCache(cache -> cache.disable())
                 .exceptionHandling(errors -> errors
@@ -144,6 +177,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, ApiPaths.V1 + "/auth/csrf").permitAll()
                         .requestMatchers(HttpMethod.POST, ApiPaths.V1 + "/auth/login").permitAll()
                         .requestMatchers(HttpMethod.GET, ApiPaths.V1 + "/auth/me").authenticated()
+                        // Open to both normal sessions and sessions that must still change a temporary password.
+                        .requestMatchers(HttpMethod.POST, ApiPaths.V1 + "/auth/change-password")
+                        .hasAnyAuthority(AuthenticatedUser.ROLE_CUSTOMER, AuthenticatedUser.PASSWORD_CHANGE_REQUIRED)
                         // Administrator functionality has no authentication yet: denied to everyone until RBAC (WED-007).
                         .requestMatchers(ApiPaths.ADMIN + "/**").denyAll()
                         // Ordinary customer functionality. Sessions that must still change a temporary password

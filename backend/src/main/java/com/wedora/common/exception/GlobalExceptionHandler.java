@@ -56,6 +56,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return handleExceptionInternal(ex, problem, new HttpHeaders(), HttpStatus.NOT_FOUND, request);
     }
 
+    @ExceptionHandler(RequestValidationException.class)
+    public ResponseEntity<Object> handleRequestValidation(RequestValidationException ex, WebRequest request) {
+        return validationFailed(ex, ex.getErrors(), request);
+    }
+
     @ExceptionHandler(ConflictException.class)
     public ResponseEntity<Object> handleConflict(ConflictException ex, WebRequest request) {
         return clientProblem(HttpStatus.CONFLICT, "Conflict", ex, request);

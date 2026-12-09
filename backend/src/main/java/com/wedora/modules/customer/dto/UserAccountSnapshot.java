@@ -19,6 +19,11 @@ public record UserAccountSnapshot(
         TenantStatus tenantStatus,
         boolean mustChangePassword) {
 
+    /** A customer user that is active, belongs to a tenant, and whose tenant is active. */
+    public boolean isEligibleCustomer() {
+        return active && role == UserRole.CUSTOMER && tenantId != null && tenantStatus == TenantStatus.ACTIVE;
+    }
+
     /** Omits the password hash so that logging a snapshot cannot leak it. */
     @Override
     public String toString() {

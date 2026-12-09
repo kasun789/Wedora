@@ -9,7 +9,7 @@ Customers cannot register themselves. A Wedora administrator creates the account
 3. The backend, in **one transaction**, creates a **tenant** (the customer account) and its first **customer user**, with a generated temporary password stored only as a BCrypt hash.
 4. The response contains the temporary password **once**. It cannot be retrieved later (there is no endpoint, and only the hash is stored).
 5. The administrator shares the credentials with the couple.
-6. At first login the customer will have to change the password (`must_change_password = true`). Login and the forced change are **not implemented yet** (WED-005, WED-006).
+6. At first login the customer must change the password (`must_change_password = true`): the session is restricted until `POST /api/v1/auth/change-password` succeeds. See [authentication.md](authentication.md).
 
 ## Tenant relationship
 
@@ -69,7 +69,7 @@ No `Location` header is returned because there is no `GET /admin/customers/{id}`
 - 16 characters from a `SecureRandom`, at least one upper-case, lower-case, digit and symbol, without look-alike characters (0/O, 1/l/I). Roughly 90 bits of entropy.
 - Hashed with the delegating Spring `PasswordEncoder` (BCrypt; stored as `{bcrypt}$2a$...`, so the algorithm can be upgraded later).
 - Never stored in plain text, never logged, never in exception messages. `CustomerCreationResponse.toString()` omits it. The success response is marked non-cacheable.
-- Policy for customer-chosen passwords is decided in WED-006.
+- The policy for customer-chosen passwords and the first-login change are documented in [authentication.md](authentication.md) (WED-006).
 
 ## Duplicate protection
 

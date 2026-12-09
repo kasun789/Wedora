@@ -177,6 +177,7 @@ Created by `V1__create_tenants_and_users.sql`; mapped by the entities `Tenant` a
 | `temporary_password_issued_at` | `timestamptz` NULL | for future temporary-password expiry |
 | `is_active` | `boolean` NOT NULL, default `true` | login is refused when false |
 | `last_login_at` | `timestamptz` NULL | added by `V2__add_last_login_to_users.sql` (WED-005); set on each successful login |
+| `password_changed_at` | `timestamptz` NULL | added by `V3__add_password_changed_at_to_users.sql` (WED-006); set when the user changes their password, null while the provisioned password is still in use |
 | `created_at`, `updated_at` | `timestamptz` NOT NULL, default `now()` | |
 | `created_by` | `uuid` NULL | FK `fk_users__users_created_by` → `users(id)` |
 
@@ -186,4 +187,4 @@ Cross-column rule `ck_users__role_tenant`: `ADMIN` ⇒ `tenant_id IS NULL`; `CUS
 
 **Indexes:** the primary keys and `uq_users__email`, plus `ix_users__tenant_id`, `ix_users__created_by`, `ix_tenants__created_by` (foreign-key columns).
 
-**Deliberate omissions (add by later migration when needed):** soft deletion (`deleted_at`, partial unique indexes), `updated_by`, `version`, `password_changed_at`, `last_login_at`, the composite `UNIQUE (tenant_id, id)` keys for tenant-owned child tables, and `audit_logs`. Tenant isolation is still **not enforced** by this schema; see section 4.
+**Deliberate omissions (add by later migration when needed):** soft deletion (`deleted_at`, partial unique indexes), `updated_by`, `version`, the composite `UNIQUE (tenant_id, id)` keys for tenant-owned child tables, and `audit_logs`. Tenant isolation is still **not enforced** by this schema; see section 4.

@@ -327,16 +327,18 @@ class AuthenticationFlowTests {
     }
 
     @Test
-    void thePasswordChangeApiBelongsToALaterTicket() throws Exception {
+    void restrictedSessionsReachThePasswordChangeEndpointButNothingElse() throws Exception {
         String email = uniqueEmail();
         givenCustomer(email, true);
         MockHttpSession session = loggedInSession(email);
 
-        for (String path : new String[] {ApiPaths.V1 + "/auth/password", ApiPaths.V1 + "/auth/change-password"}) {
-            mockMvc.perform(post(path).with(csrf()).session(session).contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"newPassword\":\"Another-Pass-1!\"}"))
-                    .andExpect(status().is4xxClientError());
-        }
+        // 400 (validation of an empty body) proves the authorisation rule let the request through.
+        mockMvc.perform(post(ApiPaths.V1 + "/auth/change-password").with(csrf()).session(session)
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post(ApiPaths.V1 + "/auth/password").with(csrf()).session(session)
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isForbidden());
     }
 
     @Test

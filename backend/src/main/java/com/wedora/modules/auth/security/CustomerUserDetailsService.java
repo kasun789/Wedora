@@ -1,8 +1,6 @@
 package com.wedora.modules.auth.security;
 
 import com.wedora.modules.customer.dto.UserAccountSnapshot;
-import com.wedora.modules.customer.entity.TenantStatus;
-import com.wedora.modules.customer.entity.UserRole;
 import com.wedora.modules.customer.service.UserAccountDirectory;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -28,13 +26,6 @@ public class CustomerUserDetailsService implements UserDetailsService {
         UserAccountSnapshot account = userAccountDirectory.findByEmail(email)
                 .orElseThrow(() -> new UsernameNotFoundException("Unknown account"));
         return new AuthenticatedUser(account.userId(), account.tenantId(), account.email(), account.fullName(),
-                account.passwordHash(), isEligible(account), account.mustChangePassword());
-    }
-
-    private static boolean isEligible(UserAccountSnapshot account) {
-        return account.active()
-                && account.role() == UserRole.CUSTOMER
-                && account.tenantId() != null
-                && account.tenantStatus() == TenantStatus.ACTIVE;
+                account.passwordHash(), account.isEligibleCustomer(), account.mustChangePassword());
     }
 }

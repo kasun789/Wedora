@@ -1,6 +1,6 @@
 # Wedora backend configuration shared by every profile.
 # Profiles: dev (default for local work), test (automated tests), prod (production).
-# Profile-specific settings live in application-<profile>.yml; secrets come from env vars (or the dev-only .env file).
+# Profile-specific settings live in application-<profile>.yml; secrets only come from environment variables.
 spring:
   application:
     name: wedora-backend
@@ -89,6 +89,11 @@ wedora:
       max-failures-per-account-and-client: 5
       max-failures-per-account: 20
       window: 15m
+    password:                  # Policy for customer-chosen passwords (see docs/architecture/authentication.md)
+      min-length: 12
+      max-length: 128
+      max-bytes: 72            # BCrypt ignores everything after 72 bytes, so longer passwords are rejected, not truncated
+      reject-common-passwords: true
 
 logging:
   level:
