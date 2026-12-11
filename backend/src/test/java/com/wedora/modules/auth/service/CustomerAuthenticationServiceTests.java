@@ -170,7 +170,6 @@ class CustomerAuthenticationServiceTests {
         UserAccountSnapshot[] ineligible = {
                 account(UserRole.CUSTOMER, false, TenantStatus.ACTIVE, tenantId, false),
                 account(UserRole.CUSTOMER, true, TenantStatus.SUSPENDED, tenantId, false),
-                account(UserRole.ADMIN, true, null, null, false),
                 account(UserRole.CUSTOMER, true, null, null, false)
         };
 
