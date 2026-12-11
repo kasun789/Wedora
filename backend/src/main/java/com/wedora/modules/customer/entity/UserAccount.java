@@ -29,11 +29,12 @@ public class UserAccount {
     private UUID id;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "tenant_id")
+    @JoinColumn(name = "tenant_id", updatable = false)
     private Tenant tenant;
 
+    /** Never updated through JPA: roles and tenant membership change only through controlled operations. */
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
+    @Column(nullable = false, updatable = false)
     private UserRole role;
 
     @Column(name = "full_name", nullable = false)

@@ -24,6 +24,16 @@ public record UserAccountSnapshot(
         return active && role == UserRole.CUSTOMER && tenantId != null && tenantStatus == TenantStatus.ACTIVE;
     }
 
+    /** An active administrator. Administrators never belong to a tenant. */
+    public boolean isEligibleAdministrator() {
+        return active && role == UserRole.ADMIN && tenantId == null;
+    }
+
+    /** Whether this account may authenticate at all. */
+    public boolean isEligible() {
+        return isEligibleCustomer() || isEligibleAdministrator();
+    }
+
     /** Omits the password hash so that logging a snapshot cannot leak it. */
     @Override
     public String toString() {

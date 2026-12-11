@@ -9,10 +9,7 @@ import com.wedora.modules.auth.security.CustomerAuthenticationProvider;
 import com.wedora.modules.auth.security.CustomerUserDetailsService;
 import com.wedora.modules.auth.security.LoginThrottleProperties;
 import com.wedora.modules.auth.security.PasswordPolicyProperties;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
-import java.util.function.Supplier;
 import org.springframework.boot.autoconfigure.web.ServerProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -39,13 +36,8 @@ import org.springframework.security.web.context.RequestAttributeSecurityContextR
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfAuthenticationStrategy;
-import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
-import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
-import org.springframework.security.web.csrf.CsrfTokenRequestHandler;
-import org.springframework.security.web.csrf.XorCsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.session.HttpSessionEventPublisher;
-import org.springframework.util.StringUtils;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
@@ -78,7 +70,6 @@ public class SecurityConfig {
     CsrfTokenRepository csrfTokenRepository(ServerProperties serverProperties) {
         boolean secure = Boolean.TRUE.equals(serverProperties.getServlet().getSession().getCookie().getSecure());
         CookieCsrfTokenRepository repository = new CookieCsrfTokenRepository();
-        repository.setHeaderName("X-XSRF-TOKEN");
         repository.setCookieCustomizer(cookie -> cookie.path("/").secure(secure).sameSite("Lax"));
         return repository;
     }
@@ -102,11 +93,7 @@ public class SecurityConfig {
         return new CompositeSessionAuthenticationStrategy(List.of(
                 new ChangeSessionIdAuthenticationStrategy(),
                 new RegisterSessionAuthenticationStrategy(sessionRegistry),
-                new CsrfAuthenticationStrategy(csrfTokenRepository),
-                (authentication, request, response) -> {
-                    CsrfToken token = csrfTokenRepository.generateToken(request);
-                    csrfTokenRepository.saveToken(token, request, response);
-                }));
+                new CsrfAuthenticationStrategy(csrfTokenRepository)));
     }
 
     @Bean
@@ -139,12 +126,7 @@ public class SecurityConfig {
 
         http
                 .cors(cors -> cors.configurationSource(corsConfigurationSource))
-                .csrf(csrf -> csrf
-                        .csrfTokenRepository(csrfTokenRepository)
-                        .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler())
-                        // Admin routes are deny-all until authorization is implemented, so CSRF must not mask
-                        // the unauthenticated response from that boundary.
-                        .ignoringRequestMatchers(ApiPaths.ADMIN + "/**"))
+                .csrf(csrf -> csrf.csrfTokenRepository(csrfTokenRepository))
                 .securityContext(context -> context.securityContextRepository(securityContextRepository))
                 .sessionManagement(session -> session
                         .sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED)
@@ -180,32 +162,13 @@ public class SecurityConfig {
                         // Open to both normal sessions and sessions that must still change a temporary password.
                         .requestMatchers(HttpMethod.POST, ApiPaths.V1 + "/auth/change-password")
                         .hasAnyAuthority(AuthenticatedUser.ROLE_CUSTOMER, AuthenticatedUser.PASSWORD_CHANGE_REQUIRED)
-                        // Administrator functionality has no authentication yet: denied to everyone until RBAC (WED-007).
-                        .requestMatchers(ApiPaths.ADMIN + "/**").denyAll()
+                        // Administrator functionality: administrators only.
+                        .requestMatchers(ApiPaths.ADMIN + "/**").hasRole("ADMIN")
                         // Ordinary customer functionality. Sessions that must still change a temporary password
                         // hold only PASSWORD_CHANGE_REQUIRED and are therefore refused here.
                         .requestMatchers(ApiPaths.V1 + "/**").hasRole("CUSTOMER")
                         .anyRequest().denyAll());
 
         return http.build();
-    }
-
-    private static final class SpaCsrfTokenRequestHandler implements CsrfTokenRequestHandler {
-
-        private final CsrfTokenRequestHandler xorHandler = new XorCsrfTokenRequestAttributeHandler();
-        private final CsrfTokenRequestHandler plainHandler = new CsrfTokenRequestAttributeHandler();
-
-        @Override
-        public void handle(HttpServletRequest request, HttpServletResponse response,
-                           Supplier<CsrfToken> deferredCsrfToken) {
-            xorHandler.handle(request, response, deferredCsrfToken);
-        }
-
-        @Override
-        public String resolveCsrfTokenValue(HttpServletRequest request, CsrfToken csrfToken) {
-            return StringUtils.hasText(request.getHeader(csrfToken.getHeaderName()))
-                    ? plainHandler.resolveCsrfTokenValue(request, csrfToken)
-                    : xorHandler.resolveCsrfTokenValue(request, csrfToken);
-        }
     }
 }

@@ -9,7 +9,7 @@ import jakarta.servlet.http.HttpServletRequest;
  * {@link com.wedora.common.exception.UnauthorizedException} (not authenticated) /
  * {@link com.wedora.common.exception.ForbiddenException} (authenticated, not an administrator).
  * When no implementation is registered, {@link DenyAllAdminAuthorizer} is used, so admin endpoints are
- * unreachable by default. The authentication/RBAC work (WED-005 to WED-007) supplies the real implementation.
+ * unreachable by default. The application registers SecurityContextAdminAuthorizer, which reads the administrator from the session.
  */
 @FunctionalInterface
 public interface AdminAuthorizer {
